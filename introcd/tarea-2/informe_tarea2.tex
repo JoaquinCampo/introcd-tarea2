@@ -1,0 +1,336 @@
+\documentclass[a4paper,11pt]{article}
+
+% ------- Encoding & idioma -------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+
+% ------- Layout -------
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% ------- Tipografía -------
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% ------- Color & secciones -------
+\usepackage{xcolor}
+\definecolor{azulOscuro}{HTML}{1F3A5F}
+\definecolor{azulMedio}{HTML}{2A5B8D}
+\definecolor{grisFondo}{HTML}{F4F6FA}
+\definecolor{grisLinea}{HTML}{CCCCCC}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries\color{azulOscuro}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{azulMedio}}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+% ------- Figuras & tablas -------
+\usepackage{graphicx}
+\usepackage{float}
+\graphicspath{{figuras/}}
+\usepackage{caption}
+\captionsetup{font=small,labelfont={bf,color=azulMedio},textfont=it}
+
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+\newcommand{\hd}[1]{\textbf{\textcolor{white}{#1}}}
+\newcommand{\filaCabecera}{\rowcolor{azulOscuro}}
+
+% ------- Hipervínculos -------
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Tarea 2 - Introduccion a la Ciencia de Datos},
+  pdfauthor={},
+  pdfsubject={Maestria CDAA, FING (2026)},
+}
+
+\setcounter{secnumdepth}{0}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+\includegraphics[width=0.8\textwidth]{Logo_Fing+Udelar_horizontal_RGB.png}\\
+\vspace{1cm}
+{\Huge\bfseries Tarea 2 \par}
+\vspace{0.3cm}
+{\Large Representación Numérica de Texto y Clasificación \par}
+\vspace{0.5cm}
+{\Large\bfseries Introducción a la Ciencia de Datos \par}
+\vspace{0.5cm}
+{\Large\bfseries Edición 2026 \par}
+\vspace{0.5cm}
+{\Large\bfseries Grupo 20 \par}
+
+\vfill
+
+\begin{flushleft}
+\large
+\textbf{Integrantes:}
+\vspace{0.3cm}
+\begin{itemize}[label={}, left=0pt]
+    \item Pilar Busquets, 5.183.851-9
+    \item Joaquín Campo Nario, 5.280.080-4
+\end{itemize}
+\end{flushleft}
+
+\vfill
+
+\textbf{Universidad de la República}\\
+\textbf{Facultad de Ingeniería}\\
+\vspace{1cm}
+Junio 2026
+\end{titlepage}
+
+\section{Parte 1. Dataset y representación numérica de texto}
+
+\subsection{1. Preparación del dataset}
+
+Se reutiliza la función \texttt{clean\_text} de la Tarea 1, aplicada sobre \texttt{FullText = title + ". " + article}. El resultado queda en la columna \texttt{CleanText}.
+
+Se filtran los tres medios con más artículos: Reuters (9.431), The New York Times (2.840) y CNBC (2.623), en total 14.894 artículos. La partición usa \texttt{train\_test\_split} con \texttt{test\_size=0.3}, \texttt{stratify=y} y \texttt{random\_state=42}, lo que deja 10.425 artículos en entrenamiento y 4.469 en test.
+
+El conjunto es desbalanceado: Reuters concentra el 63,3\% de los artículos, frente a 19,1\% de The New York Times y 17,6\% de CNBC. El muestreo estratificado mantiene esas proporciones casi idénticas en ambas particiones, como se ve en la Tabla siguiente.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{\% en train} & \hd{\% en test}\\
+\midrule
+Reuters            & 63,32\% & 63,33\% \\
+The New York Times & 19,07\% & 19,06\% \\
+CNBC               & 17,61\% & 17,61\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{2. Verificación del balance de clases}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{01_balance_clases.png}
+  \caption{Proporción de artículos por medio en train y test. Las barras coinciden, lo que confirma que la estratificación preservó el desbalance original en ambas particiones.}
+\end{figure}
+
+La estratificación cumple su objetivo: la proporción de cada medio es prácticamente la misma en train y en test (las diferencias quedan por debajo del 0,01\%). Esto importa para que la evaluación en test sea representativa, pero no corrige el desbalance de fondo, que reaparece en la Parte 2 al entrenar los clasificadores.
+
+\subsection{3. Representación Bag of Words}
+
+\emph{Bag of words} representa cada documento como un vector de conteos de palabras: se arma un vocabulario con todos los términos del corpus de entrenamiento y cada artículo se transforma en un vector cuya posición $j$ es la cantidad de veces que aparece la palabra $j$. Se pierde el orden de las palabras y se conserva sólo su frecuencia. Con \texttt{CountVectorizer} sobre el texto de entrenamiento, la matriz resultante tiene tamaño 10.425 $\times$ 82.955 (documentos por términos del vocabulario).
+
+Esa matriz es \emph{sparse} porque cada artículo usa apenas una fracción del vocabulario total: hay 2.158.939 entradas no nulas sobre $10.425 \times 82.955 \approx 8,6 \times 10^8$ celdas posibles, una densidad del 0,25\%. El 99,75\% de la matriz son ceros. Por eso scikit-learn la guarda en formato disperso (sólo las posiciones no nulas). Una versión densa de \texttt{float64} ocuparía $10.425 \times 82.955 \times 8$ bytes $\approx$ 6,9 GB en RAM; sobre el corpus completo, sin reducir a tres medios, el vocabulario y la cantidad de documentos crecen y el formato denso se vuelve inviable en memoria. El formato disperso resuelve esto al almacenar sólo los conteos no nulos.
+
+Como ejemplo, el primer documento de entrenamiento incluye términos como \texttt{the} (18), \texttt{in} (11), \texttt{investigation} (8), \texttt{container} (7), \texttt{shipping} (5), \texttt{companies} (4) y \texttt{reuters} (1). Predominan las palabras vacías (\emph{the}, \emph{in}), lo que anticipa el problema que TF-IDF intenta mitigar.
+
+\subsection{4. Representación TF-IDF}
+
+Un \textbf{n-grama} es una secuencia contigua de $n$ tokens. Con \texttt{ngram\_range=(1,1)} se cuentan palabras sueltas (unigramas); con \texttt{(1,2)} se agregan además pares consecutivos (bigramas) como \emph{new york} o \emph{wall street}, lo que permite capturar expresiones que como palabras aisladas pierden sentido.
+
+TF-IDF (\emph{Term Frequency $\cdot$ Inverse Document Frequency}) reescala los conteos de \emph{bag of words}. La frecuencia de término (TF) crece con las apariciones de la palabra en el documento, y la frecuencia inversa de documento (IDF) penaliza las palabras que aparecen en muchos documentos. Una palabra que está en casi todos los artículos (\emph{the}, \emph{said}) recibe un IDF bajo y pierde peso, mientras que una palabra frecuente en un documento pero rara en el corpus recibe un peso alto. El objetivo es resaltar los términos distintivos de cada documento. La matriz TF-IDF tiene la misma forma que la de \emph{bag of words} (10.425 $\times$ 82.955); cambian los valores, no la dimensión ni la dispersión.
+
+\subsection{5. Visualización PCA sobre TF-IDF}
+
+Sobre la matriz TF-IDF dispersa se aplica \texttt{TruncatedSVD} con 2 componentes en lugar de \texttt{PCA}. PCA requiere centrar los datos restando la media, lo que densifica la matriz y la vuelve inmanejable en memoria; \texttt{TruncatedSVD} es equivalente a PCA sin centrado y es la opción estándar para texto disperso. La Figura 2 muestra el mapa 2D bajo cuatro configuraciones del \texttt{TfidfVectorizer}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{02_pca_configs.png}
+  \caption{Proyección 2D (TruncatedSVD) del conjunto de entrenamiento bajo distintas configuraciones de vectorización.}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Configuración} & \hd{Var. comp. 1} & \hd{Var. comp. 2}\\
+\midrule
+baseline (sin idf, sin stop\_words) & 10,7\% & 4,4\% \\
+(a) stop\_words = english           &  1,1\% & 2,5\% \\
+(b) use\_idf = True                 &  2,6\% & 1,0\% \\
+(c) ngram\_range = (1,2)            &  8,9\% & 2,8\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+La configuración \emph{baseline} parece la mejor porque sus dos componentes explican más varianza (15,1\% acumulado), pero esa varianza no se traduce en separación de clases: las dos primeras componentes captan sobre todo la frecuencia de palabras vacías y la longitud de los artículos, no diferencias de contenido entre medios. Al filtrar \emph{stop\_words} o activar \texttt{use\_idf} se quita ese efecto y la varianza explicada por las dos primeras componentes cae a 1-3\%. En los cuatro paneles los tres medios se solapan fuertemente y sólo Reuters, por volumen, ocupa una región algo más definida.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{03_varianza_explicada.png}
+  \caption{Varianza explicada acumulada (TruncatedSVD sobre TF-IDF con stop\_words) hasta 10 componentes.}
+\end{figure}
+
+La curva de varianza acumulada lo confirma: con stop\_words y TF-IDF, diez componentes apenas acumulan el 4,2\% de la varianza. La información que distingue a los medios está repartida en muchas dimensiones, no en las primeras pocas. Con sólo 2 componentes no se pueden separar los medios.
+
+Sobre el origen de la separación que sí se observa, conviven tres factores. Hay diferencias \emph{temáticas} (Reuters y CNBC con vocabulario económico, The New York Times más político y narrativo), diferencias de \emph{estilo editorial} (largo de artículo, uso de \emph{mr} en The New York Times) y, sobre todo, \emph{pistas explícitas} del medio que la limpieza no remueve. La Tabla siguiente mide la fracción de artículos de cada medio que contiene su propio nombre.
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\filaCabecera \hd{Pista} & \hd{\% de artículos del medio}\\
+\midrule
+\texttt{reuters} en Reuters            & 88,6\% \\
+\texttt{times} en The New York Times   & 46,9\% \\
+\texttt{cnbc} en CNBC                  & 34,6\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+El token \emph{reuters} aparece en el 88,6\% de los artículos de Reuters (viene de las firmas y cierres del cable). Estas pistas son señales casi perfectas del medio y explican buena parte de la accuracy de los clasificadores de la Parte 2.
+
+\section{Parte 2. Entrenamiento y Evaluación de Modelos}
+
+\subsection{1. Multinomial Naive Bayes}
+
+Se entrena \texttt{MultinomialNB} con valores por defecto (\texttt{alpha=1.0}) sobre la representación TF-IDF del texto completo. La accuracy en test es \textbf{70,6\%}. La matriz de confusión (Figura 4) y las métricas por clase muestran un modelo que casi siempre predice Reuters.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{Precision} & \hd{Recall}\\
+\midrule
+Reuters            & 68,5\%  & 99,8\% \\
+The New York Times & 95,0\%  & 37,6\% \\
+CNBC               & 100,0\% &  1,1\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{04_cm_nb.png}
+  \caption{Matriz de confusión de MultinomialNB (alpha=1.0). Casi todo se clasifica como Reuters.}
+\end{figure}
+
+\emph{Precision} y \emph{recall} se leen directamente de la matriz. El recall de una clase es la fracción de sus artículos reales bien clasificados (la diagonal dividida por la suma de su fila); el precision es la fracción de aciertos entre los que el modelo asignó a esa clase (la diagonal dividida por la suma de su columna). CNBC tiene recall 1,1\% porque de sus 787 artículos sólo 9 se predicen como CNBC, pero precision 100\% porque esos 9 son correctos. Reuters tiene recall 99,8\% (casi todos sus artículos se reconocen) y precision 68,5\% (muchos artículos de otros medios caen en Reuters).
+
+El problema de mirar sólo la accuracy es que en un conjunto desbalanceado premia a un modelo que ignora a las clases minoritarias. Predecir Reuters siempre daría ya un 63,3\% de accuracy sin aprender nada. Este modelo llega al 70,6\% reconociendo bien a Reuters y fallando en CNBC. Si el desbalance fuera aún mayor (por ejemplo, una clase con el 95\% de los datos), un clasificador trivial alcanzaría 95\% de accuracy y la métrica dejaría de ser informativa. Por eso se reportan precision y recall por clase.
+
+\subsection{2. Validación cruzada y búsqueda de hiperparámetros}
+
+La \textbf{validación cruzada} estima el desempeño de un modelo sin depender de una única partición. En $k$-fold se divide el entrenamiento en $k$ bloques; se entrena con $k-1$ y se evalúa en el restante, rotando el bloque de validación $k$ veces. El promedio de las $k$ mediciones es más estable que un solo \emph{holdout} y su dispersión informa sobre la variabilidad del modelo. Aquí se usa $k=5$.
+
+La búsqueda con \texttt{GridSearchCV} usa un \texttt{Pipeline} con el vectorizador adentro, para que el TF-IDF se reajuste en cada fold y no haya filtrado de información del fold de validación. La grilla se acotó a 8 combinaciones, \texttt{alpha} $\in \{0{,}01, 0{,}1, 0{,}5, 1{,}0\}$ y \texttt{stop\_words} $\in \{$None, english$\}$ con \texttt{use\_idf=True} y \texttt{max\_features=20000}, porque los artículos largos y el vocabulario grande hacen costoso cada ajuste; ampliar la grilla con bigramas multiplicaría el tiempo sin cambiar las conclusiones. La mejor configuración es \texttt{alpha=0.01}, \texttt{stop\_words=None}, con accuracy media de validación de \textbf{81,6\%}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{05_violin_gridsearch.png}
+  \caption{Distribución de accuracy por fold para las seis mejores configuraciones del GridSearchCV.}
+\end{figure}
+
+El gráfico de violín muestra que el efecto dominante es \texttt{alpha}: los valores bajos (0,01 y 0,1) rinden mejor y con poca dispersión entre folds, mientras que \texttt{alpha=0.5} cae varios puntos. El filtrado de \emph{stop\_words} influye poco. El \texttt{alpha} alto por defecto suaviza demasiado las probabilidades y aplasta a las clases minoritarias, que es lo que se observó en el modelo base.
+
+\subsection{3. Entrenamiento final con el mejor modelo}
+
+Se reentrena la mejor configuración sobre todo el conjunto de entrenamiento (\texttt{GridSearchCV} lo hace con \texttt{refit=True}) y se evalúa en test. La accuracy final es \textbf{81,2\%}, frente al 70,6\% del modelo base.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{Precision} & \hd{Recall}\\
+\midrule
+Reuters            & 87,2\% & 88,3\% \\
+The New York Times & 71,4\% & 86,0\% \\
+CNBC               & 69,2\% & 50,7\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{06_cm_final.png}
+  \caption{Matriz de confusión del modelo final (MultinomialNB, alpha=0.01, max\_features=20000).}
+\end{figure}
+
+La mejora viene de dos cambios respecto del modelo base: bajar \texttt{alpha} de 1,0 a 0,01 y recortar el vocabulario a las 20.000 palabras más frecuentes (\texttt{max\_features=20000}). El \texttt{alpha} bajo es el factor principal: el recall de CNBC pasa de 1,1\% a 50,7\% porque el modelo deja de colapsar todo a Reuters. Aun así CNBC sigue siendo la clase más difícil, lo que es esperable por ser la minoritaria y la de vocabulario más solapado con Reuters (economía y negocios).
+
+Las limitaciones de \emph{bag of words} y TF-IDF son estructurales. Ignoran el orden de las palabras y el contexto, así que no distinguen \emph{not guilty} de \emph{guilty} ni capturan sinónimos (\emph{firm} y \emph{company} son dimensiones independientes). El vocabulario queda fijado en entrenamiento, por lo que las palabras nuevas en test se descartan. Y la dimensionalidad es muy alta y dispersa. Sobre este corpus, además, buena parte del acierto se apoya en pistas explícitas del medio (Sección 1.5) más que en una comprensión del contenido.
+
+\subsection{4. Modelo alternativo}
+
+Como alternativa se entrena \texttt{LinearSVC}, una máquina de vectores de soporte lineal, sobre las mismas \emph{features} TF-IDF. Una SVM lineal busca el hiperplano que separa las clases con el mayor margen posible; para el problema de tres clases scikit-learn entrena un esquema \emph{one-vs-rest}. La accuracy en test es \textbf{89,8\%}, claramente por encima del 81,2\% de Naive Bayes.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{Precision} & \hd{Recall}\\
+\midrule
+Reuters            & 89,6\% & 96,8\% \\
+The New York Times & 94,4\% & 90,5\% \\
+CNBC               & 84,2\% & 63,7\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{07_cm_svc.png}
+  \caption{Matriz de confusión de LinearSVC sobre TF-IDF.}
+\end{figure}
+
+La mejora se nota sobre todo en la clase difícil: el recall de CNBC sube de 50,7\% a 63,7\%. Naive Bayes asume que las palabras son condicionalmente independientes dada la clase, supuesto que el texto incumple (las palabras coocurren). La SVM no hace esa suposición y pondera de forma discriminativa combinaciones de términos, lo que en general le da ventaja en clasificación de texto con TF-IDF. El costo es que \texttt{LinearSVC} no entrega probabilidades directamente.
+
+\subsection{5. Cambio de medio de prensa}
+
+Se reemplaza CNBC por The Hill, manteniendo Reuters y The New York Times. El nuevo conjunto tiene un desbalance similar al original: Reuters 9.431 artículos, The New York Times 2.840 y The Hill 2.349. Con el mismo pipeline final, la accuracy sube a \textbf{90,2\%}.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{Precision} & \hd{Recall}\\
+\midrule
+Reuters            & 95,5\% & 91,8\% \\
+The Hill           & 84,1\% & 92,6\% \\
+The New York Times & 79,1\% & 82,9\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{08_cm_swap.png}
+  \caption{Matriz de confusión al sustituir CNBC por The Hill.}
+\end{figure}
+
+The Hill se clasifica mejor que CNBC pese a tener menos artículos. La razón es la pista explícita: el token \emph{hill} aparece en el 100\% de sus artículos, una señal perfecta del medio. Esto refuerza lo visto en el mapeo PCA, donde la separación se apoya en nombres propios no removidos antes que en diferencias reales de contenido. El error que queda se concentra entre Reuters y The New York Times, los dos medios sin una pista tan dominante.
+
+El desbalance sigue presente (Reuters es más de la mitad del corpus). Para atacarlo sin cambiar de modelo existen técnicas de remuestreo: el \emph{sobre-muestreo} replica o sintetiza artículos de las clases minoritarias (por ejemplo SMOTE) y el \emph{submuestreo} descarta artículos de la mayoritaria. No se implementan aquí, pero serían el camino para evitar que el clasificador favorezca a Reuters por frecuencia.
+
+\subsection{6. Técnica alternativa de extracción de features}
+
+Una alternativa a \emph{bag of words} y TF-IDF son los \emph{word embeddings}. En lugar de una dimensión por palabra, cada término se representa por un vector denso de pocas dimensiones (por ejemplo 300) aprendido de modo que palabras con usos similares queden cerca en ese espacio. Modelos como Word2Vec o GloVe aprenden esos vectores a partir de las palabras que rodean a cada término en un corpus grande; un documento puede representarse promediando los vectores de sus palabras. Una variante más reciente son los \emph{embeddings} contextuales (BERT y modelos similares), donde el vector de una palabra depende de la oración en la que aparece.
+
+Respecto de TF-IDF se esperarían dos diferencias. La representación capturaría semántica y sinonimia (\emph{firm} y \emph{company} quedarían cerca), algo que TF-IDF trata como dimensiones independientes, y los \emph{embeddings} contextuales incorporarían orden y contexto. A cambio, requieren más cómputo y un modelo preentrenado. En este problema, además, el \emph{leak} de nombres propios (\emph{reuters}, \emph{hill}) seguiría dando una señal fuerte, así que la ganancia de los \emph{embeddings} se vería sobre todo en el contenido de las clases sin pista clara.
+
+\subsection{7. Opcional: Clasificación a nivel de título}
+
+Se repite el pipeline con los tres medios originales pero usando sólo el título en lugar del artículo completo. La accuracy baja a \textbf{73,8\%}.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\filaCabecera \hd{Medio} & \hd{Precision} & \hd{Recall}\\
+\midrule
+Reuters            & 77,4\% & 90,0\% \\
+The New York Times & 70,8\% & 54,7\% \\
+CNBC               & 54,7\% & 36,2\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{09_cm_titulos.png}
+  \caption{Matriz de confusión clasificando a nivel de título.}
+\end{figure}
+
+La caída es esperable: el título aporta muchas menos palabras por artículo, así que el vector TF-IDF es más corto y hay menos señal para separar. El efecto golpea más a las clases minoritarias (el recall de CNBC cae a 36,2\%), mientras que Reuters se sostiene en parte porque sus pistas y vocabulario aparecen también en los títulos. El cuerpo del artículo, por volumen de texto, es la mejor fuente de \emph{features} para esta tarea.
+
+\end{document}
